@@ -1,0 +1,45 @@
+name: Build Android APK
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  # 3) Android: SmartScanPrint.apk
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Android SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "cmake;3.22.1" "ndk;26.1.10909125"
+      - name: Download OpenCV Android SDK
+        run: |
+          curl -L -o "$RUNNER_TEMP/opencv.zip" https://github.com/opencv/opencv/releases/download/4.10.0/opencv-4.10.0-android-sdk.zip
+          unzip -q "$RUNNER_TEMP/opencv.zip" -d "$RUNNER_TEMP/ocv"
+          echo "OPENCV_ANDROID_SDK=$RUNNER_TEMP/ocv/OpenCV-android-sdk" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: 8.9
+          validate-wrappers: false
+      - name: Build APK
+        run: gradle -p android assembleRelease -PopencvSdk="$OPENCV_ANDROID_SDK"
+        env:
+          # Optional release signing. Without these secrets the APK is signed with the debug key
+          # (still installable on any phone; use your own key for Play Store distribution).
+          KEYSTORE_PATH: ${{ secrets.KEYSTORE_PATH }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Rename APK
+        run: cp android/app/build/outputs/apk/release/app-release.apk SmartScanPrint.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SmartScanPrint-apk
+          path: SmartScanPrint.apk
